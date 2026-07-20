@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智慧影城空調與冰水排程優化系統 (官方時刻表直對極速版)</title>
+    <!-- Tailwind CSS for premium responsive styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- SheetJS (XLSX) for Backup Excel parsing -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+        .dotted-border {
+            border-style: dashed;
+        }
+        /* Premium thin scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- 頂部導航欄 -->
+    <header class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-md">
+        <div class="max-w-7xl mx-auto px-4 py-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="p-2.5 bg-white/10 rounded-xl">
+                    <i class="fa-solid fa-fan text-2xl animate-spin" style="animation-duration: 10s;"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight flex items-center gap-2">
+                        商場空調與冰水排程優化系統
+                        <span class="bg-emerald-500 text-white text-[10px] px-2.5 py-0.5 rounded-full font-medium">100% 官網直對版</span>
+                    </h1>
+                    <p class="text-xs text-slate-300 font-light">開啟威秀官網 ➔ 全選複製貼上 ➔ 自動計算與微調 ➔ 一鍵複製傳回總表</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 text-xs bg-black/20 px-3 py-1.5 rounded-lg text-emerald-100 border border-emerald-500/20">
+                <i class="fa-solid fa-earth-asia text-emerald-400"></i>
+                <span>支援威秀官網時刻表複製貼入</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要內容區 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+        
+        <!-- 左側：輸入、設定與檢視微調面板 (占 5 格) -->
+        <section class="lg:col-span-5 space-y-6">
+            
+            <!-- 數據源輸入分頁切換 -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                <div class="flex border-b border-slate-200 mb-4">
+                    <button id="tabBtnWeb" onclick="switchTab('web')" class="flex-1 text-center py-2 text-sm font-bold border-b-2 border-indigo-600 text-indigo-600 focus:outline-none transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-globe"></i> 1. 貼入官網數據 (最推薦)
+                    </button>
+                    <button id="tabBtnExcel" onclick="switchTab('excel')" class="flex-1 text-center py-2 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 focus:outline-none transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-file-excel"></i> 2. 上傳 Excel 原始檔
+                    </button>
+                </div>
+
+                <!-- 分頁 A：官網數據直接貼入 -->
+                <div id="panelWeb" class="space-y-4">
+                    <div class="p-3 bg-indigo-50 border border-indigo-100 rounded-xl text-xs text-indigo-900 leading-relaxed">
+                        <span class="font-bold block mb-1 flex items-center gap-1">
+                            <i class="fa-solid fa-wand-magic-sparkles text-indigo-600"></i> 超省時三秒操作法：
+                        </span>
+                        <ol class="list-decimal pl-4 space-y-1">
+                            <li>點擊前往 <a href="https://www.vscinemas.com.tw/ShowTimes/" target="_blank" class="text-indigo-600 font-bold underline hover:text-indigo-800">威秀官網放映時刻表 <i class="fa-solid fa-up-right-from-square text-[10px]"></i></a>。</li>
+                            <li>選好您的影城後，在官網上按下鍵盤 <kbd class="bg-white px-1 border rounded shadow-sm text-[10px]">Ctrl + A</kbd> (全選)。</li>
+                            <li>按下鍵盤 <kbd class="bg-white px-1 border rounded shadow-sm text-[10px]">Ctrl + C</kbd> (複製)。</li>
+                            <li>直接在下方輸入框中按 <kbd class="bg-white px-1 border rounded shadow-sm text-[10px]">Ctrl + V</kbd> (貼上) 並按分析！</li>
+                        </ol>
+                    </div>
+
+                    <div>
+                        <textarea id="webPasteArea" placeholder="請在此直接貼上從威秀影城官網複製的全部文字..." class="w-full h-[150px] text-xs border border-slate-300 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono" oninput="toggleAnalyzeBtn()"></textarea>
+                    </div>
+
+                    <button id="btnAnalyzeWeb" onclick="analyzeWebShowTimes()" disabled class="w-full bg-slate-200 text-slate-500 font-bold py-2.5 px-4 rounded-xl transition-all flex items-center justify-center gap-2 cursor-not-allowed">
+                        <i class="fa-solid fa-magnifying-glass"></i> 請先貼入官網文字
+                    </button>
+                </div>
+
+                <!-- 分頁 B：Excel 上傳 (隱藏，作備用) -->
+                <div id="panelExcel" class="hidden space-y-4">
+                    <p class="text-xs text-slate-500 leading-relaxed">
+                        拖入或上傳您收到的 Excel 放映時間表（如 <b>20260717-0723WeeklySessionsbyFilm.xls</b>）
+                    </p>
+                    <div id="dropZone" class="border-2 border-dashed border-slate-200 hover:border-indigo-500 bg-slate-50/50 hover:bg-indigo-50/10 rounded-xl p-5 text-center cursor-pointer transition-all relative">
+                        <input type="file" id="fileInput" accept=".xls, .xlsx" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                        <div id="uploadPrompt" class="space-y-2">
+                            <div class="w-10 h-10 bg-white shadow-sm border border-slate-100 rounded-full flex items-center justify-center mx-auto text-slate-400">
+                                <i class="fa-solid fa-cloud-arrow-up text-base"></i>
+                            </div>
+                            <p class="text-xs font-semibold text-slate-700">點擊上傳 或 拖曳 Excel 檔案至此</p>
+                        </div>
+                        <div id="filePreviewContainer" class="hidden space-y-2">
+                            <div class="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center mx-auto">
+                                <i class="fa-solid fa-file-excel text-xl"></i>
+                            </div>
+                            <p id="fileNameText" class="text-xs font-bold text-slate-800 truncate px-4"></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. 參數與進位邏輯設定 -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                <h2 class="text-base font-bold text-slate-900 mb-3 flex items-center gap-2">
+                    <span class="p-1.5 bg-indigo-50 text-indigo-600 rounded-lg">
+                        <i class="fa-solid fa-sliders text-sm"></i>
+                    </span>
+                    2. 排程參數與整數化設定
+                </h2>
+                <div class="grid grid-cols-2 gap-4 text-xs">
+                    <div>
+                        <label class="block font-semibold text-slate-600 mb-1">開冰水提前 (分鐘)</label>
+                        <input type="number" id="chillStartAdvance" value="60" class="w-full border border-slate-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-600 mb-1">開空調提前 (分鐘)</label>
+                        <input type="number" id="acStartAdvance" value="60" class="w-full border border-slate-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-600 mb-1 text-indigo-700 font-bold">關冰水提前 (分鐘)</label>
+                        <input type="number" id="chillStopAdvance" value="15" class="w-full border border-indigo-400 rounded-lg p-2 bg-indigo-50/50 font-bold text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-600 mb-1">5分鐘整數化對齊</label>
+                        <select id="roundingMode" class="w-full border border-slate-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white">
+                            <option value="floor" selected>無條件捨去至5分 (最推薦/最省電)</option>
+                            <option value="round">最接近的5分 (四捨五入)</option>
+                            <option value="ceil">無條件進位至5分 (更保冷)</option>
+                        </select>
+                    </div>
+                    <div class="col-span-2 border-t border-slate-100 pt-3">
+                        <label class="block font-semibold text-slate-600 mb-1 flex items-center gap-1">
+                            <i class="fa-solid fa-clock-rotate-left text-indigo-500"></i> 預設影片放映長度 (分鐘)
+                        </label>
+                        <input type="number" id="defaultDuration" value="130" class="w-full border border-slate-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. 每日首尾場判讀結果與手動微調預覽區 -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border-2 border-indigo-500">
+                <div class="flex items-center justify-between mb-2">
+                    <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <span class="p-1.5 bg-indigo-100 text-indigo-700 rounded-lg">
+                            <i class="fa-solid fa-user-pen text-sm"></i>
+                        </span>
+                        3. 每日首尾場判讀結果 (可微調)
+                    </h2>
+                    <span class="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-bold">手寫可即時覆寫</span>
+                </div>
+                <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+                    此處為 AI 分析出的結果。<b>若時間有任何偏差，請直接在下方修改時間</b>，確認完畢後點擊下方按鈕套用至右側總表。
+                </p>
+
+                <div class="space-y-3 max-h-[380px] overflow-y-auto pr-1">
+                    <div class="grid grid-cols-12 gap-2 text-[11px] font-bold text-slate-500 bg-slate-100 p-2 rounded-lg sticky top-0 z-10 text-center">
+                        <div class="col-span-3 text-left pl-1">星期</div>
+                        <div class="col-span-4">首場開始 (最早)</div>
+                        <div class="col-span-5">末場結束 (最晚)</div>
+                    </div>
+                    <div id="inspectorRowsContainer" class="space-y-2">
+                        <!-- JS 依據一週資料動態生成 -->
+                    </div>
+                </div>
+
+                <!-- 套用大按鈕 -->
+                <div class="mt-5 border-t border-slate-100 pt-4">
+                    <button onclick="applyInspectorToFinalSchedule()" class="w-full bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold py-3 px-4 rounded-xl shadow-lg hover:shadow-emerald-200 transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-circle-check text-base"></i> 👉 確認無誤，計算並套用至右側總表
+                    </button>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- 右側：高仿真輸出總表面板 (占 7 格) -->
+        <section class="lg:col-span-7 bg-white p-6 rounded-2xl shadow-md border border-slate-200 flex flex-col justify-between">
+            <div>
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-slate-100 pb-4 mb-4 gap-2">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <span class="text-indigo-600"><i class="fa-solid fa-file-invoice"></i></span>
+                            空調與冰水排程總表 (傳回專用)
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">與公司 Excel 總表排版完全對齊，支援一鍵複製直接貼上。</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="copyTableData()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm">
+                            <i class="fa-regular fa-copy"></i> 一鍵複製資料 (可貼回 Excel)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 仿真對比排程表 -->
+                <div class="overflow-x-auto">
+                    <div class="min-w-[650px] border-2 border-slate-300 rounded-xl p-4 bg-white relative">
+                        
+                        <div class="grid grid-cols-11 gap-4">
+                            <!-- 左半邊：時間表區域 -->
+                            <div class="col-span-6 space-y-4">
+                                <!-- 冰水時間表 1 -->
+                                <div class="border border-sky-200 rounded-lg overflow-hidden shadow-sm">
+                                    <div class="bg-sky-100 text-sky-950 text-center font-bold text-xs py-1.5 border-b border-sky-200">
+                                        冰水時間表 1
+                                    </div>
+                                    <table class="w-full text-center text-xs border-collapse">
+                                        <thead>
+                                            <tr class="bg-slate-50 text-slate-600 font-semibold border-b border-sky-200">
+                                                <th class="py-1 border-r border-sky-200">一</th>
+                                                <th class="py-1 border-r border-sky-200">二</th>
+                                                <th class="py-1 border-r border-sky-200">三</th>
+                                                <th class="py-1 border-r border-sky-200">四</th>
+                                                <th class="py-1 border-r border-sky-200">五</th>
+                                                <th class="py-1 border-r border-sky-200">六</th>
+                                                <th class="py-1">日</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr class="border-b border-sky-200/60 font-medium">
+                                                <td class="py-1.5 border-r border-sky-100" id="tb-chill1-start-1">--:--</td>
+                                                <td class="py-1.5 border-r border-sky-100" id="tb-chill1-start-2">--:--</td>
+                                                <td class="py-1.5 border-r border-sky-100" id="tb-chill1-start-3">--:--</td>
+                                                <td class="py-1.5 border-r border-sky-100" id="tb-chill1-start-4">--:--</td>
+                                                <td class="py-1.5 border-r border-sky-100" id="tb-chill1-start-5">--:--</td>
+                                                <td class="py-1.5 border-r border-sky-100" id="tb-chill1-start-6">--:--</td>
+                                                <td class="py-1.5" id="tb-chill1-start-7">--:--</td>
+                                            </tr>
+                                            <tr class="bg-sky-50/50 font-bold text-slate-900">
+                                                <td class="py-1.5 border-r border-sky-100" id="tb-chill1-end-1">--:--</td>
+                                                <td class="py-1.5 border-r border-sky-100" id="tb-chill1-end-2">--:--</td>
+                                                <td class="py-1.5 border-r border-sky-100" id="tb-chill1-end-3">--:--</td>
+                                                <td class="py-1.5 border-r border-sky-100" id="tb-chill1-end-4">--:--</td>
+                                                <td class="py-1.5 border-r border-sky-100" id="tb-chill1-end-5">--:--</td>
+                                                <td class="py-1.5 border-r border-sky-100" id="tb-chill1-end-6">--:--</td>
+                                                <td class="py-1.5" id="tb-chill1-end-7">--:--</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <!-- 冰水時間表 2 -->
+                                <div class="border border-sky-200 rounded-lg overflow-hidden shadow-sm">
+                                    <div class="bg-sky-100 text-sky-950 text-center font-bold text-xs py-1.5 border-b border-sky-200">
+                                        冰水時間表 2
+                                    </div>
+                                    <table class="w-full text-center text-xs border-collapse">
+                                        <thead>
+                                            <tr class="bg-slate-50 text-slate-600 font-semibold border-b border-sky-200">
+                                                <th class="py-1 border-r border-sky-200">一</th>
+                                                <th class="py-1 border-r border-sky-200">二</th>
+                                                <th class="py-1 border-r border-sky-200">三</th>
+                                                <th class="py-1 border-r border-sky-200">四</th>
+                                                <th class="py-1 border-r border-sky-200">五</th>
+                                                <th class="py-1 border-r border-sky-200">六</th>
+                                                <th class="py-1">日</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr class="font-bold text-slate-900">
+                                                <td class="py-2 border-r border-sky-100" id="tb-chill2-end-1">--:--</td>
+                                                <td class="py-2 border-r border-sky-100" id="tb-chill2-end-2">--:--</td>
+                                                <td class="py-2 border-r border-sky-100" id="tb-chill2-end-3">--:--</td>
+                                                <td class="py-2 border-r border-sky-100" id="tb-chill2-end-4">--:--</td>
+                                                <td class="py-2 border-r border-sky-100" id="tb-chill2-end-5">--:--</td>
+                                                <td class="py-2 border-r border-sky-100" id="tb-chill2-end-6">--:--</td>
+                                                <td class="py-2" id="tb-chill2-end-7">--:--</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <!-- 空調時間表 1 -->
+                                <div class="border border-emerald-200 rounded-lg overflow-hidden shadow-sm">
+                                    <div class="bg-emerald-100 text-emerald-950 text-center font-bold text-xs py-1.5 border-b border-emerald-200">
+                                        空調時間表 1
+                                    </div>
+                                    <table class="w-full text-center text-xs border-collapse">
+                                        <thead>
+                                            <tr class="bg-slate-50 text-slate-600 font-semibold border-b border-emerald-200">
+                                                <th class="py-1 border-r border-emerald-200">一</th>
+                                                <th class="py-1 border-r border-emerald-200">二</th>
+                                                <th class="py-1 border-r border-emerald-200">三</th>
+                                                <th class="py-1 border-r border-emerald-200">四</th>
+                                                <th class="py-1 border-r border-emerald-200">五</th>
+                                                <th class="py-1 border-r border-emerald-200">六</th>
+                                                <th class="py-1">日</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr class="border-b border-emerald-200/60 font-medium">
+                                                <td class="py-1.5 border-r border-emerald-100" id="tb-ac1-start-1">--:--</td>
+                                                <td class="py-1.5 border-r border-emerald-100" id="tb-ac1-start-2">--:--</td>
+                                                <td class="py-1.5 border-r border-emerald-100" id="tb-ac1-start-3">--:--</td>
+                                                <td class="py-1.5 border-r border-emerald-100" id="tb-ac1-start-4">--:--</td>
+                                                <td class="py-1.5 border-r border-emerald-100" id="tb-ac1-start-5">--:--</td>
+                                                <td class="py-1.5 border-r border-emerald-100" id="tb-ac1-start-6">--:--</td>
+                                                <td class="py-1.5" id="tb-ac1-start-7">--:--</td>
+                                            </tr>
+                                            <tr class="bg-emerald-50/50 font-bold text-slate-900">
+                                                <td class="py-1.5 border-r border-emerald-100" id="tb-ac1-end-1">--:--</td>
+                                                <td class="py-1.5 border-r border-emerald-100" id="tb-ac1-end-2">--:--</td>
+                                                <td class="py-1.5 border-r border-emerald-100" id="tb-ac1-end-3">--:--</td>
+                                                <td class="py-1.5 border-r border-emerald-100" id="tb-ac1-end-4">--:--</td>
+                                                <td class="py-1.5 border-r border-emerald-100" id="tb-ac1-end-5">--:--</td>
+                                                <td class="py-1.5 border-r border-emerald-100" id="tb-ac1-end-6">--:--</td>
+                                                <td class="py-1.5" id="tb-ac1-end-7">--:--</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <!-- 空調時間表 2 -->
+                                <div class="border border-emerald-200 rounded-lg overflow-hidden shadow-sm">
+                                    <div class="bg-emerald-100 text-emerald-950 text-center font-bold text-xs py-1.5 border-b border-emerald-200">
+                                        空調時間表 2
+                                    </div>
+                                    <table class="w-full text-center text-xs border-collapse">
+                                        <thead>
+                                            <tr class="bg-slate-50 text-slate-600 font-semibold border-b border-emerald-200">
+                                                <th class="py-1 border-r border-emerald-200">一</th>
+                                                <th class="py-1 border-r border-emerald-200">二</th>
+                                                <th class="py-1 border-r border-emerald-200">三</th>
+                                                <th class="py-1 border-r border-emerald-200">四</th>
+                                                <th class="py-1 border-r border-emerald-200">五</th>
+                                                <th class="py-1 border-r border-emerald-200">六</th>
+                                                <th class="py-1">日</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr class="font-bold text-slate-900">
+                                                <td class="py-2 border-r border-emerald-100" id="tb-ac2-end-1">--:--</td>
+                                                <td class="py-2 border-r border-emerald-100" id="tb-ac2-end-2">--:--</td>
+                                                <td class="py-2 border-r border-emerald-100" id="tb-ac2-end-3">--:--</td>
+                                                <td class="py-2 border-r border-emerald-100" id="tb-ac2-end-4">--:--</td>
+                                                <td class="py-2 border-r border-emerald-100" id="tb-ac2-end-5">--:--</td>
+                                                <td class="py-2 border-r border-emerald-100" id="tb-ac2-end-6">--:--</td>
+                                                <td class="py-2" id="tb-ac2-end-7">--:--</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            <!-- 中間分界虛線 -->
+                            <div class="col-span-1 flex justify-center items-stretch py-2">
+                                <div class="dotted-border border-l-2 border-slate-300 w-0 h-full"></div>
+                            </div>
+
+                            <!-- 右半邊：對照數據與填入欄位 -->
+                            <div class="col-span-4 space-y-4 text-xs">
+                                
+                                <!-- 開冰水 -->
+                                <div class="border border-sky-300 rounded-lg overflow-hidden shadow-sm">
+                                    <div class="bg-sky-100/80 text-sky-950 text-center font-bold py-1 text-[11px]">開冰水</div>
+                                    <table class="w-full text-center border-collapse">
+                                        <thead>
+                                            <tr class="bg-slate-50 text-slate-500 font-semibold border-b border-sky-200 text-[10px]">
+                                                <th class="py-0.5 border-r border-sky-200">一</th>
+                                                <th class="py-0.5 border-r border-sky-200">二</th>
+                                                <th class="py-0.5 border-r border-sky-200">三</th>
+                                                <th class="py-0.5 border-r border-sky-200">四</th>
+                                                <th class="py-0.5 border-r border-sky-200">五</th>
+                                                <th class="py-0.5 border-r border-sky-200">六</th>
+                                                <th class="py-0.5">日</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr class="font-bold text-slate-800">
+                                                <td class="py-1.5 border-r border-sky-100" id="rt-open-chill-1">--:--</td>
+                                                <td class="py-1.5 border-r border-sky-100" id="rt-open-chill-2">--:--</td>
+                                                <td class="py-1.5 border-r border-sky-100" id="rt-open-chill-3">--:--</td>
+                                                <td class="py-1.5 border-r border-sky-100" id="rt-open-chill-4">--:--</td>
+                                                <td class="py-1.5 border-r border-sky-100" id="rt-open-chill-5">--:--</td>
+                                                <td class="py-1.5 border-r border-sky-100" id="rt-open-chill-6">--:--</td>
+                                                <td class="py-1.5" id="rt-open-chill-7">--:--</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <!-- 開空調 -->
+                                <div class="border border-emerald-300 rounded-lg overflow-hidden shadow-sm">
+                                    <div class="bg-emerald-100/80 text-emerald-950 text-center font-bold py-1 text-[11px]">開空調</div>
+                                    <table class="w-full text-center border-collapse">
+                                        <thead>
+                                            <tr class="bg-slate-50 text-slate-500 font-semibold border-b border-emerald-200 text-[10px]">
+                                                <th class="py-0.5 border-r border-emerald-200">一</th>
+                                                <th class="py-0.5 border-r border-emerald-200">二</th>
+                                                <th class="py-0.5 border-r border-emerald-200">三</th>
+                                                <th class="py-0.5 border-r border-emerald-200">四</th>
+                                                <th class="py-0.5 border-r border-emerald-200">五</th>
+                                                <th class="py-0.5 border-r border-emerald-200">六</th>
+                                                <th class="py-0.5">日</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr class="font-bold text-slate-800">
+                                                <td class="py-1.5 border-r border-emerald-100" id="rt-open-ac-1">--:--</td>
+                                                <td class="py-1.5 border-r border-emerald-100" id="rt-open-ac-2">--:--</td>
+                                                <td class="py-1.5 border-r border-emerald-100" id="rt-open-ac-3">--:--</td>
+                                                <td class="py-1.5 border-r border-emerald-100" id="rt-open-ac-4">--:--</td>
+                                                <td class="py-1.5 border-r border-emerald-100" id="rt-open-ac-5">--:--</td>
+                                                <td class="py-1.5 border-r border-emerald-100" id="rt-open-ac-6">--:--</td>
+                                                <td class="py-1.5" id="rt-open-ac-7">--:--</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <!-- 最後一場 結束時間 -->
+                                <div class="border border-amber-300 rounded-lg overflow-hidden shadow-sm">
+                                    <div class="bg-amber-100 text-amber-950 text-center font-bold py-1 text-[11px]">最後一場 結束時間</div>
+                                    <table class="w-full text-center border-collapse">
+                                        <thead>
+                                            <tr class="bg-slate-50 text-slate-500 font-semibold border-b border-amber-200 text-[10px]">
+                                                <th class="py-0.5 border-r border-amber-200">一</th>
+                                                <th class="py-0.5 border-r border-amber-200">二</th>
+                                                <th class="py-0.5 border-r border-amber-200">三</th>
+                                                <th class="py-0.5 border-r border-amber-200">四</th>
+                                                <th class="py-0.5 border-r border-amber-200">五</th>
+                                                <th class="py-0.5 border-r border-amber-200">六</th>
+                                                <th class="py-0.5">日</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr class="font-bold text-slate-800">
+                                                <td class="py-1.5 border-r border-amber-100" id="rt-last-end-1">--:--</td>
+                                                <td class="py-1.5 border-r border-amber-100" id="rt-last-end-2">--:--</td>
+                                                <td class="py-1.5 border-r border-amber-100" id="rt-last-end-3">--:--</td>
+                                                <td class="py-1.5 border-r border-amber-100" id="rt-last-end-4">--:--</td>
+                                                <td class="py-1.5 border-r border-amber-100" id="rt-last-end-5">--:--</td>
+                                                <td class="py-1.5 border-r border-amber-100" id="rt-last-end-6">--:--</td>
+                                                <td class="py-1.5" id="rt-last-end-7">--:--</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <!-- 下方說明 -->
+                                <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-2 text-[11px] leading-normal text-slate-600">
+                                    <div class="flex justify-between items-center bg-white p-1.5 rounded border border-slate-150">
+                                        <span class="font-medium text-slate-700">關冰水提前：</span>
+                                        <div class="flex items-center gap-1">
+                                            <span id="label-chill-advance-min" class="font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">15</span>
+                                            <span>分鐘</span>
+                                        </div>
+                                    </div>
+                                    <div class="flex justify-between items-center bg-white p-1.5 rounded border border-slate-150">
+                                        <span class="font-medium text-slate-700">下次設定日：</span>
+                                        <input type="text" id="nextSettingDate" value="--月--日" class="font-bold text-slate-800 bg-amber-50 px-1 py-0.5 rounded w-20 text-center border-none focus:ring-1 focus:ring-amber-500 text-xs">
+                                    </div>
+                                </div>
+
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- 排程規則與提示說明 -->
+                <div class="mt-4 p-4 bg-indigo-50 border border-indigo-200 rounded-xl text-xs text-indigo-900 leading-relaxed space-y-1.5">
+                    <div class="flex items-start gap-2">
+                        <i class="fa-solid fa-lightbulb text-indigo-600 mt-0.5"></i>
+                        <div>
+                            <span class="font-bold">自動計算公式說明：</span>
+                            <ul class="list-disc pl-4 mt-1 space-y-1 text-slate-700">
+                                <li><b>開冰水與空調：</b>依據首場開始時間，分別提前所設定的分鐘數。</li>
+                                <li><b>關冰水時間：</b>依據末場結束時間提前 15 分鐘，並自動套用 5 分鐘整數化。</li>
+                                <li><b>跨日判定 (超過 24:00)：</b>若最晚場放映至隔日凌晨（如 01:45），前一天的「時間表 1」會自動在 24:00 截斷，超過的部分會智慧延伸至隔天的「時間表 2」。</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 系統統計數據與說明 -->
+            <div class="mt-6 pt-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3">
+                <div class="flex items-center gap-2 text-xs text-slate-500">
+                    <span class="inline-block w-2.5 h-2.5 bg-emerald-500 rounded-full animate-pulse"></span>
+                    <span>系統狀態：靜態網頁端超安全，100% 瀏覽器本地運算，不對外傳送資料。</span>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // 全域一週資料狀態 (1:一 ~ 7:日)，可直接被手動微調
+        const inspectorData = {
+            1: { dateLabel: "未指定", start: "09:45", end: "01:45" }, // 星期一
+            2: { dateLabel: "未指定", start: "09:45", end: "23:30" }, // 星期二
+            3: { dateLabel: "未指定", start: "10:00", end: "23:30" }, // 星期三
+            4: { dateLabel: "未指定", start: "10:30", end: "03:00" }, // 星期四
+            5: { dateLabel: "未指定", start: "09:45", end: "01:45" }, // 星期五
+            6: { dateLabel: "未指定", start: "09:45", end: "01:45" }, // 星期六
+            7: { dateLabel: "未指定", start: "09:45", end: "01:45" }  // 星期日
+        };
+
+        window.onload = function() {
+            renderInspectorRows();
+            setupFileListeners();
+            // 自動套用一組預設值給右側
+            applyInspectorToFinalSchedule();
+        };
+
+        // ==========================================
+        // 分頁切換邏輯
+        // ==========================================
+        function switchTab(target) {
+            const tabWeb = document.getElementById("tabBtnWeb");
+            const tabExcel = document.getElementById("tabBtnExcel");
+            const panelWeb = document.getElementById("panelWeb");
+            const panelExcel = document.getElementById("panelExcel");
+
+            if (target === "web") {
+                tabWeb.className = "flex-1 text-center py-2 text-sm font-bold border-b-2 border-indigo-600 text-indigo-600 focus:outline-none transition-all flex items-center justify-center gap-2";
+                tabExcel.className = "flex-1 text-center py-2 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 focus:outline-none transition-all flex items-center justify-center gap-2";
+                panelWeb.classList.remove("hidden");
+                panelExcel.classList.add("hidden");
+            } else {
+                tabWeb.className = "flex-1 text-center py-2 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 focus:outline-none transition-all flex items-center justify-center gap-2";
+                tabExcel.className = "flex-1 text-center py-2 text-sm font-bold border-b-2 border-indigo-600 text-indigo-600 focus:outline-none transition-all flex items-center justify-center gap-2";
+                panelWeb.classList.add("hidden");
+                panelExcel.classList.remove("hidden");
+            }
+        }
+
+        function toggleAnalyzeBtn() {
+            const val = document.getElementById("webPasteArea").value.trim();
+            const btn = document.getElementById("btnAnalyzeWeb");
+            if (val.length > 10) {
+                btn.removeAttribute("disabled");
+                btn.className = "w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-4 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md";
+                btn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i> ⚡ 立即解析官網數據`;
+            } else {
+                btn.setAttribute("disabled", "true");
+                btn.className = "w-full bg-slate-200 text-slate-500 font-bold py-2.5 px-4 rounded-xl transition-all flex items-center justify-center gap-2 cursor-not-allowed";
+                btn.innerHTML = `<i class="fa-solid fa-magnifying-glass"></i> 請先貼入官網文字`;
+            }
+        }
+
+        // ==========================================
+        // 核心一：精準解析威秀官網複製貼上的時刻表文字
+        // ==========================================
+        function analyzeWebShowTimes() {
+            const rawText = document.getElementById("webPasteArea").value;
+            if (!rawText.trim()) return;
+
+            const lines = rawText.split('\n');
+            let currentWeekday = null;
+            let dailyRawTimes = {
+                1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: []
+            };
+            let dailyDates = {
+                1: "未指定", 2: "未指定", 3: "未指定", 4: "未指定", 5: "未指定", 6: "未指定", 7: "未指定"
+            };
+
+            const defaultDurationMins = parseInt(document.getElementById("defaultDuration").value) || 130;
+
+            // 威秀官網常用星期表示法（如 07月21日星期二、07/21(二)、星期二、週二）
+            const weekdayRegex = /(星期|週|\()([一二三四五六日])\)?/i;
+            const dateStrRegex = /(\d{1,2}\s*[月/]\s*\d{1,2})/i;
+
+            lines.forEach(line => {
+                const cleanLine = line.trim();
+                if (!cleanLine) return;
+
+                // 1. 偵測這行內有沒有寫到星期幾
+                const weekdayMatch = cleanLine.match(weekdayRegex);
+                if (weekdayMatch) {
+                    const dayStr = weekdayMatch[2];
+                    const mapping = { "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "日": 7 };
+                    currentWeekday = mapping[dayStr];
+
+                    // 順便看看有沒有偵測到日期
+                    const dateMatch = cleanLine.match(dateStrRegex);
+                    if (dateMatch && currentWeekday) {
+                        dailyDates[currentWeekday] = dateMatch[1].replace(/\s+/g, '');
+                    }
+                }
+
+                // 2. 如果我們有當前所屬的星期，且這行內含時間，就抓出來
+                if (currentWeekday) {
+                    // 正則表達式抓取 HH:MM
+                    const timesInLine = cleanLine.match(/\b\d{1,2}[:：]\d{2}\b/g);
+                    if (timesInLine) {
+                        timesInLine.forEach(t => {
+                            const standardTime = t.replace('：', ':');
+                            dailyRawTimes[currentWeekday].push(standardTime);
+                        });
+                    }
+                }
+            });
+
+            // 把解析到的資料寫入全域狀態中
+            let parsedCount = 0;
+            for (let d = 1; d <= 7; d++) {
+                const times = dailyRawTimes[d];
+                if (times && times.length > 0) {
+                    parsedCount++;
+                    // 把時間排序以找出最早與最晚
+                    const sortedMins = times.map(t => timeToMins(t)).sort((a, b) => a - b);
+                    const earliestMins = sortedMins[0];
+                    const latestMins = sortedMins[sortedMins.length - 1];
+
+                    // 末場影片長度推估
+                    const finalEndMins = latestMins + defaultDurationMins;
+
+                    inspectorData[d].start = minsToTime(earliestMins);
+                    inspectorData[d].end = minsToTime(finalEndMins);
+                    inspectorData[d].dateLabel = dailyDates[d] !== "未指定" ? dailyDates[d] : "已對齊";
+                } else {
+                    // 如果沒抓到資料，回復預設值或是未排場
+                    inspectorData[d].start = "09:45";
+                    inspectorData[d].end = "23:30";
+                    inspectorData[d].dateLabel = "未排課";
+                }
+            }
+
+            if (parsedCount > 0) {
+                // 自動更新設定日 (以星期二的日期當作本次設定日/下次設定日參考)
+                if (dailyDates[2] !== "未指定") {
+                    document.getElementById("nextSettingDate").value = dailyDates[2];
+                }
+
+                renderInspectorRows();
+                showToast(`🎉 成功解析！已精準匯入 ${parsedCount} 天的官網場次資訊。`, "success");
+                
+                // 自動套用到右側表格
+                applyInspectorToFinalSchedule();
+            } else {
+                showToast("未能解析到任何包含時間與日期的文字，請確認是否完整選取官網時刻。", "error");
+            }
+        }
+
+        // ==========================================
+        // 備用：Excel 原始檔智慧讀取
+        // ==========================================
+        function setupFileListeners() {
+            const fileInput = document.getElementById("fileInput");
+            const dropZone = document.getElementById("dropZone");
+
+            fileInput.addEventListener("change", function(e) {
+                if (e.target.files && e.target.files[0]) {
+                    handleUploadedExcel(e.target.files[0]);
+                }
+            });
+
+            dropZone.addEventListener("dragover", (e) => {
+                e.preventDefault();
+                dropZone.classList.add("border-indigo-500", "bg-indigo-50/20");
+            });
+
+            dropZone.addEventListener("dragleave", () => {
+                dropZone.classList.remove("border-indigo-500", "bg-indigo-50/20");
+            });
+
+            dropZone.addEventListener("drop", (e) => {
+                e.preventDefault();
+                dropZone.classList.remove("border-indigo-500", "bg-indigo-50/20");
+                if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                    handleUploadedExcel(e.dataTransfer.files[0]);
+                }
+            });
+        }
+
+        function handleUploadedExcel(file) {
+            document.getElementById("uploadPrompt").classList.add("hidden");
+            const filePrev = document.getElementById("filePreviewContainer");
+            filePrev.classList.remove("hidden");
+            document.getElementById("fileNameText").innerText = file.name;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array', cellDates: true});
+                    
+                    let dailyRawTimes = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] };
+                    const defaultDurationMins = parseInt(document.getElementById("defaultDuration").value) || 130;
+
+                    workbook.SheetNames.forEach(sheetName => {
+                        const sheet = workbook.Sheets[sheetName];
+                        const jsonData = XLSX.utils.sheet_to_json(sheet, {header: 1, raw: false});
+                        
+                        // 1. 智慧尋找日期與星期對照關係
+                        let weekdayCols = {}; // colIdx -> weekday
+                        for (let r = 0; r < Math.min(jsonData.length, 25); r++) {
+                            const row = jsonData[r];
+                            if (!row) continue;
+                            for (let c = 0; c < row.length; c++) {
+                                const val = String(row[c] || "").trim();
+                                if (val.includes("一") || val.includes("Mon")) weekdayCols[c] = 1;
+                                else if (val.includes("二") || val.includes("Tue")) weekdayCols[c] = 2;
+                                else if (val.includes("三") || val.includes("Wed")) weekdayCols[c] = 3;
+                                else if (val.includes("四") || val.includes("Thu")) weekdayCols[c] = 4;
+                                else if (val.includes("五") || val.includes("Fri")) weekdayCols[c] = 5;
+                                else if (val.includes("六") || val.includes("Sat")) weekdayCols[c] = 6;
+                                else if (val.includes("日") || val.includes("Sun")) weekdayCols[c] = 7;
+                            }
+                        }
+
+                        // 2. 解析場次時間
+                        for (let r = 0; r < jsonData.length; r++) {
+                            const row = jsonData[r];
+                            if (!row) continue;
+                            for (let c = 0; c < row.length; c++) {
+                                const weekday = weekdayCols[c];
+                                if (!weekday) continue;
+
+                                const val = String(row[c] || "").trim();
+                                const times = val.match(/\b\d{1,2}[:：]\d{2}\b/g);
+                                if (times) {
+                                    times.forEach(t => dailyRawTimes[weekday].push(t.replace('：', ':')));
+                                }
+                            }
+                        }
+                    });
+
+                    // 3. 填入微調清單
+                    let successCount = 0;
+                    for (let d = 1; d <= 7; d++) {
+                        const list = dailyRawTimes[d];
+                        if (list && list.length > 0) {
+                            successCount++;
+                            const mins = list.map(t => timeToMins(t)).sort((a,b) => a-b);
+                            inspectorData[d].start = minsToTime(mins[0]);
+                            inspectorData[d].end = minsToTime(mins[mins.length - 1] + defaultDurationMins);
+                            inspectorData[d].dateLabel = "Excel讀取";
+                        }
+                    }
+
+                    renderInspectorRows();
+                    applyInspectorToFinalSchedule();
+                    showToast(`📁 Excel 讀取成功！已匯入微調區。`, "success");
+
+                } catch (err) {
+                    showToast("Excel 解析失敗，請確認檔案結構是否正確", "error");
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // ==========================================
+        // 核心二：中間審查區重繪
+        // ==========================================
+        function renderInspectorRows() {
+            const container = document.getElementById("inspectorRowsContainer");
+            container.innerHTML = "";
+            const dayNames = ["一", "二", "三", "四", "五", "六", "日"];
+
+            for (let d = 1; d <= 7; d++) {
+                const dayStr = dayNames[d-1];
+                const item = inspectorData[d];
+                const dateBadge = item.dateLabel !== "未指定" && item.dateLabel !== "未排課" 
+                    ? `<span class="bg-indigo-50 text-indigo-700 text-[10px] px-1 py-0.2 rounded font-mono font-bold">${item.dateLabel}</span>` 
+                    : `<span class="text-[10px] text-slate-400">未排</span>`;
+
+                const row = document.createElement("div");
+                row.className = "grid grid-cols-12 gap-2 items-center text-xs bg-slate-50 hover:bg-slate-100/80 p-2 rounded-xl transition-all border border-slate-200/50";
+                row.innerHTML = `
+                    <div class="col-span-3 font-bold text-slate-700 flex flex-col justify-center items-start">
+                        <div class="flex items-center gap-1">
+                            <span class="w-3.5 h-3.5 bg-slate-200 rounded-full flex items-center justify-center text-[9px] font-extrabold">${d}</span>
+                            <span>星期${dayStr}</span>
+                        </div>
+                        <div class="mt-0.5">${dateBadge}</div>
+                    </div>
+                    <div class="col-span-4">
+                        <input type="text" id="insp-start-${d}" value="${item.start}" onchange="updateInspectorTime(${d}, 'start', this.value)" class="w-full border border-slate-300 rounded-lg px-2 py-1 font-mono text-center focus:ring-2 focus:ring-indigo-500 bg-white">
+                    </div>
+                    <div class="col-span-5 flex items-center gap-1">
+                        <input type="text" id="insp-end-${d}" value="${item.end}" placeholder="如 23:30 或 01:45" onchange="updateInspectorTime(${d}, 'end', this.value)" class="w-full border border-slate-300 rounded-lg px-2 py-1 font-mono text-center focus:ring-2 focus:ring-indigo-500 bg-white">
+                    </div>
+                `;
+                container.appendChild(row);
+            }
+        }
+
+        function updateInspectorTime(day, type, value) {
+            if (!value.trim()) return;
+            inspectorData[day][type] = value.trim();
+        }
+
+        // ==========================================
+        // 核心三：計算並套用至右側仿真總表
+        // ==========================================
+        function applyInspectorToFinalSchedule() {
+            const chillStartAdv = parseInt(document.getElementById("chillStartAdvance").value) || 60;
+            const acStartAdv = parseInt(document.getElementById("acStartAdvance").value) || 60;
+            const chillStopAdv = parseInt(document.getElementById("chillStopAdvance").value) || 15;
+            const roundingMode = document.getElementById("roundingMode").value;
+
+            // 同步右側下方關冰水顯示
+            document.getElementById("label-chill-advance-min").innerText = chillStopAdv;
+
+            for (let d = 1; d <= 7; d++) {
+                // 直接從畫面 input 讀取，防止失去焦點事件未被捕捉的 Bug
+                const startInput = document.getElementById(`insp-start-${d}`);
+                const endInput = document.getElementById(`insp-end-${d}`);
+                
+                let rawStart = startInput ? startInput.value.trim() : inspectorData[d].start;
+                let rawEnd = endInput ? endInput.value.trim() : inspectorData[d].end;
+
+                const startMins = timeToMins(rawStart);
+                const endMins = timeToMins(rawEnd);
+
+                const formattedStart = minsToTime(startMins);
+                const formattedEnd = minsToTime(endMins);
+
+                // 更新暫存資料與畫面
+                if (startInput) startInput.value = formattedStart;
+                if (endInput) endInput.value = formattedEnd;
+                inspectorData[d].start = formattedStart;
+                inspectorData[d].end = formattedEnd;
+
+                // 開啟時間計算
+                const openChillMins = startMins - chillStartAdv;
+                const openAcMins = startMins - acStartAdv;
+
+                const openChillStr = minsToTime(openChillMins);
+                const openAcStr = minsToTime(openAcMins);
+
+                // 更新右側「對照數據」區
+                document.getElementById(`rt-open-chill-${d}`).innerText = openChillStr;
+                document.getElementById(`rt-open-ac-${d}`).innerText = openAcStr;
+
+                // 更新右側「時間表 1」的開啟時間
+                document.getElementById(`tb-chill1-start-${d}`).innerText = openChillStr;
+                document.getElementById(`tb-ac1-start-${d}`).innerText = openAcStr;
+
+                // 結束時間跨日判定
+                document.getElementById(`rt-last-end-${d}`).innerText = formattedEnd;
+                const isOverMidnight = endMins > 1440; // 超過午夜 24:00
+
+                if (isOverMidnight) {
+                    // 跨日拆分：本日「時間表 1」結束時間塞 24:00
+                    document.getElementById(`tb-chill1-end-${d}`).innerText = "24:00";
+                    document.getElementById(`tb-ac1-end-${d}`).innerText = "24:00";
+
+                    // 跨日溢出之分鐘數移到「時間表 2」
+                    const nextDay = (d % 7) + 1; 
+                    const overflowMins = endMins - 1440;
+
+                    // 空調不提早，直接對齊溢出結束時間
+                    const ac2EndStr = minsToTime(overflowMins);
+                    document.getElementById(`tb-ac2-end-${nextDay}`).innerText = ac2EndStr;
+
+                    // 冰水提早關，並做 5 分鐘整數化
+                    let chill2Mins = overflowMins - chillStopAdv;
+                    if (chill2Mins < 0) chill2Mins = 0;
+                    const roundedChill2Mins = alignTo5Minutes(chill2Mins, roundingMode);
+                    const chill2EndStr = minsToTime(roundedChill2Mins);
+                    document.getElementById(`tb-chill2-end-${nextDay}`).innerText = chill2EndStr;
+
+                } else {
+                    // 無跨日：
+                    document.getElementById(`tb-ac1-end-${d}`).innerText = formattedEnd;
+
+                    // 冰水提早關，並做 5 分鐘整數化
+                    let chill1Mins = endMins - chillStopAdv;
+                    const roundedChill1Mins = alignTo5Minutes(chill1Mins, roundingMode);
+                    document.getElementById(`tb-chill1-end-${d}`).innerText = minsToTime(roundedChill1Mins);
+
+                    // 隔日時間表 2 清空歸 0
+                    const nextDay = (d % 7) + 1;
+                    document.getElementById(`tb-ac2-end-${nextDay}`).innerText = "0:00";
+                    document.getElementById(`tb-chill2-end-${nextDay}`).innerText = "0:00";
+                }
+            }
+
+            showToast("✨ 整週排程計算已完美更新並套用！", "success");
+        }
+
+        // ==========================================
+        // 核心四：時間與格式轉換輔助
+        // ==========================================
+        function timeToMins(timeStr) {
+            if (!timeStr) return 0;
+            let str = timeStr.trim().replace(".", ":").replace("：", ":");
+            
+            // 容錯：沒打冒號的 3 或 4 位純數字 (如 945, 2330)
+            if (!str.includes(":") && str.length >= 3 && str.length <= 4) {
+                if (str.length === 3) str = "0" + str;
+                str = str.substring(0, 2) + ":" + str.substring(2);
+            }
+            
+            const parts = str.split(":");
+            let hour = parseInt(parts[0]) || 0;
+            const min = parseInt(parts[1]) || 0;
+            
+            // 跨日凌晨時間(00:00 - 05:59)轉為 24h 累加以便排序
+            if (hour < 6) hour += 24;
+            return hour * 60 + min;
+        }
+
+        function minsToTime(totalMins) {
+            if (totalMins < 0) totalMins = 0;
+            let hour = Math.floor(totalMins / 60);
+            const min = totalMins % 60;
+            
+            if (hour === 24 && min === 0) return "24:00";
+            if (hour >= 24) hour = hour - 24;
+            return `${String(hour).padStart(1, '0')}:${String(min).padStart(2, '0')}`;
+        }
+
+        function alignTo5Minutes(mins, mode) {
+            if (mode === "floor") return Math.floor(mins / 5) * 5;
+            else if (mode === "ceil") return Math.ceil(mins / 5) * 5;
+            else return Math.round(mins / 5) * 5;
+        }
+
+        // ==========================================
+        // 核心五：複製數據
+        // ==========================================
+        function copyTableData() {
+            let clipboardText = "";
+
+            // 1. 冰水時間表 1
+            for (let d = 1; d <= 7; d++) {
+                clipboardText += document.getElementById(`tb-chill1-start-${d}`).innerText + (d === 7 ? "" : "\t");
+            }
+            clipboardText += "\n";
+            for (let d = 1; d <= 7; d++) {
+                clipboardText += document.getElementById(`tb-chill1-end-${d}`).innerText + (d === 7 ? "" : "\t");
+            }
+            clipboardText += "\n\n";
+
+            // 2. 冰水時間表 2
+            for (let d = 1; d <= 7; d++) {
+                clipboardText += document.getElementById(`tb-chill2-end-${d}`).innerText + (d === 7 ? "" : "\t");
+            }
+            clipboardText += "\n\n";
+
+            // 3. 空調時間表 1
+            for (let d = 1; d <= 7; d++) {
+                clipboardText += document.getElementById(`tb-ac1-start-${d}`).innerText + (d === 7 ? "" : "\t");
+            }
+            clipboardText += "\n";
+            for (let d = 1; d <= 7; d++) {
+                clipboardText += document.getElementById(`tb-ac1-end-${d}`).innerText + (d === 7 ? "" : "\t");
+            }
+            clipboardText += "\n\n";
+
+            // 4. 空調時間表 2
+            for (let d = 1; d <= 7; d++) {
+                clipboardText += document.getElementById(`tb-ac2-end-${d}`).innerText + (d === 7 ? "" : "\t");
+            }
+            clipboardText += "\n\n";
+
+            // 5. 開冰水
+            for (let d = 1; d <= 7; d++) {
+                clipboardText += document.getElementById(`rt-open-chill-${d}`).innerText + (d === 7 ? "" : "\t");
+            }
+            clipboardText += "\n\n";
+
+            // 6. 開空調
+            for (let d = 1; d <= 7; d++) {
+                clipboardText += document.getElementById(`rt-open-ac-${d}`).innerText + (d === 7 ? "" : "\t");
+            }
+            clipboardText += "\n\n";
+
+            // 7. 最後一場
+            for (let d = 1; d <= 7; d++) {
+                clipboardText += document.getElementById(`rt-last-end-${d}`).innerText + (d === 7 ? "" : "\t");
+            }
+
+            const tempTextArea = document.createElement("textarea");
+            tempTextArea.value = clipboardText;
+            document.body.appendChild(tempTextArea);
+            tempTextArea.select();
+            
+            try {
+                document.execCommand('copy');
+                showToast("📋 整週排程數據已複製至系統剪貼簿！可直接 Ctrl+V 貼入您的公司總表。", "success");
+            } catch (err) {
+                showToast("複製失敗，請手動選取複製", "error");
+            }
+            document.body.removeChild(tempTextArea);
+        }
+
+        function showToast(message, type = "success") {
+            const toast = document.createElement("div");
+            toast.className = "fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg text-white font-medium text-xs transition-all transform translate-y-10 opacity-0 flex items-center gap-2";
+            
+            if (type === "success") {
+                toast.classList.add("bg-indigo-600");
+                toast.innerHTML = `<i class="fa-solid fa-circle-check"></i> <span>${message}</span>`;
+            } else {
+                toast.classList.add("bg-rose-600");
+                toast.innerHTML = `<i class="fa-solid fa-circle-exclamation"></i> <span>${message}</span>`;
+            }
+
+            document.body.appendChild(toast);
+            setTimeout(() => toast.classList.remove("translate-y-10", "opacity-0"), 10);
+            setTimeout(() => {
+                toast.classList.add("translate-y-10", "opacity-0");
+                setTimeout(() => document.body.removeChild(toast), 300);
+            }, 4000);
+        }
+    </script>
+</body>
+</html>

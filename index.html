@@ -98,6 +98,12 @@
                     <button id="btnAnalyzeWeb" onclick="analyzeWebShowTimes()" disabled class="w-full bg-slate-200 text-slate-500 font-bold py-2.5 px-4 rounded-xl transition-all flex items-center justify-center gap-2 cursor-not-allowed">
                         <i class="fa-solid fa-magnifying-glass"></i> 請先貼入官網文字
                     </button>
+                    <div id="weekSelectorPanel" class="hidden p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs space-y-2">
+                        <label class="font-bold text-amber-900 flex items-center gap-1">
+                            <i class="fa-solid fa-calendar-week text-amber-600"></i> 偵測到多週資料，請選擇目標週次：
+                        </label>
+                        <select id="weekSelector" onchange="onWeekSelected()" class="w-full border border-amber-300 rounded-lg p-2 font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"></select>
+                    </div>
                 </div>
 
                 <!-- 分頁 B：Excel 上傳 (隱藏，作備用) -->
@@ -511,14 +517,28 @@
     <script>
         // 全域一週資料狀態 (1:一 ~ 7:日)，可直接被手動微調
         const inspectorData = {
-            1: { dateLabel: "未指定", start: "09:45", end: "01:45" }, // 星期一
-            2: { dateLabel: "未指定", start: "09:45", end: "23:30" }, // 星期二
-            3: { dateLabel: "未指定", start: "10:00", end: "23:30" }, // 星期三
-            4: { dateLabel: "未指定", start: "10:30", end: "03:00" }, // 星期四
-            5: { dateLabel: "未指定", start: "09:45", end: "01:45" }, // 星期五
-            6: { dateLabel: "未指定", start: "09:45", end: "01:45" }, // 星期六
-            7: { dateLabel: "未指定", start: "09:45", end: "01:45" }  // 星期日
+            1: { dateLabel: "未指定", start: "09:45", end: "01:45" },
+            2: { dateLabel: "未指定", start: "09:45", end: "23:30" },
+            3: { dateLabel: "未指定", start: "10:00", end: "23:30" },
+            4: { dateLabel: "未指定", start: "10:30", end: "03:00" },
+            5: { dateLabel: "未指定", start: "09:45", end: "01:45" },
+            6: { dateLabel: "未指定", start: "09:45", end: "01:45" },
+            7: { dateLabel: "未指定", start: "09:45", end: "01:45" }
         };
+
+        // 按實際日期分組的解析暫存
+        let parsedDateMap = {};
+        let detectedWeeks = [];
+
+        function _dayOfYear(month, day) {
+            const dim = [0,31,28,31,30,31,30,31,31,30,31,30,31];
+            let t = 0; for (let m = 1; m < month; m++) t += dim[m];
+            return t + day;
+        }
+        function _parseDateNums(s) {
+            const m = s.match(/(\d{1,2})月(\d{1,2})日?/);
+            return m ? { month: parseInt(m[1]), day: parseInt(m[2]) } : null;
+        }
 
         window.onload = function() {
             renderInspectorRows();
@@ -569,92 +589,72 @@
         function analyzeWebShowTimes() {
             const rawText = document.getElementById("webPasteArea").value;
             if (!rawText.trim()) return;
-
             const lines = rawText.split('\n');
-            let currentWeekday = null;
-            let dailyRawTimes = {
-                1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: []
-            };
-            let dailyDates = {
-                1: "未指定", 2: "未指定", 3: "未指定", 4: "未指定", 5: "未指定", 6: "未指定", 7: "未指定"
-            };
-
-            const defaultDurationMins = parseInt(document.getElementById("defaultDuration").value) || 130;
-
-            // 威秀官網常用星期表示法（如 07月21日星期二、07/21(二)、星期二、週二）
-            const weekdayRegex = /(星期|週|\()([一二三四五六日])\)?/i;
-            const dateStrRegex = /(\d{1,2}\s*[月/]\s*\d{1,2})/i;
-
+            const defDur = parseInt(document.getElementById("defaultDuration").value) || 130;
+            const wdMap = {"一":1,"二":2,"三":3,"四":4,"五":5,"六":6,"日":7};
+            const dateWdRe = /(\d{1,2}月\d{1,2}日)\s*星期([一二三四五六日])/;
+            parsedDateMap = {};
+            let curDate = null;
             lines.forEach(line => {
-                const cleanLine = line.trim();
-                if (!cleanLine) return;
-
-                // 1. 偵測這行內有沒有寫到星期幾
-                const weekdayMatch = cleanLine.match(weekdayRegex);
-                if (weekdayMatch) {
-                    const dayStr = weekdayMatch[2];
-                    const mapping = { "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "日": 7 };
-                    currentWeekday = mapping[dayStr];
-
-                    // 順便看看有沒有偵測到日期
-                    const dateMatch = cleanLine.match(dateStrRegex);
-                    if (dateMatch && currentWeekday) {
-                        dailyDates[currentWeekday] = dateMatch[1].replace(/\s+/g, '');
-                    }
+                const cl = line.trim();
+                if (!cl) return;
+                const dm = cl.match(dateWdRe);
+                if (dm) {
+                    curDate = dm[1];
+                    if (!parsedDateMap[curDate]) parsedDateMap[curDate] = { weekday: wdMap[dm[2]], times: [] };
                 }
-
-                // 2. 如果我們有當前所屬的星期，且這行內含時間，就抓出來
-                if (currentWeekday) {
-                    // 正則表達式抓取 HH:MM
-                    const timesInLine = cleanLine.match(/\b\d{1,2}[:：]\d{2}\b/g);
-                    if (timesInLine) {
-                        timesInLine.forEach(t => {
-                            const standardTime = t.replace('：', ':');
-                            dailyRawTimes[currentWeekday].push(standardTime);
-                        });
-                    }
+                if (curDate) {
+                    const ts = cl.match(/\b\d{1,2}[:：]\d{2}\b/g);
+                    if (ts) ts.forEach(t => parsedDateMap[curDate].times.push(t.replace('：',':')));
                 }
             });
+            const sorted = Object.keys(parsedDateMap).sort((a,b) => {
+                const da=_parseDateNums(a), db=_parseDateNums(b);
+                return _dayOfYear(da.month,da.day) - _dayOfYear(db.month,db.day);
+            });
+            if (sorted.length === 0) { showToast("未能解析到任何日期與時間資料。", "error"); return; }
+            const wkMap = {};
+            sorted.forEach(dk => {
+                const dn=_parseDateNums(dk), wd=parsedDateMap[dk].weekday;
+                const monDoy = _dayOfYear(dn.month,dn.day) - (wd-1);
+                if (!wkMap[monDoy]) wkMap[monDoy]=[];
+                wkMap[monDoy].push(dk);
+            });
+            const wkKeys = Object.keys(wkMap).map(Number).sort((a,b)=>a-b);
+            const wdN = ["","一","二","三","四","五","六","日"];
+            detectedWeeks = wkKeys.map(mk => {
+                const ds=wkMap[mk], f=ds[0], l=ds[ds.length-1];
+                return { label:`${f}(${wdN[parsedDateMap[f].weekday]})~${l}(${wdN[parsedDateMap[l].weekday]}) [${ds.length}天]`, dates:ds };
+            });
+            const sel=document.getElementById("weekSelector"), panel=document.getElementById("weekSelectorPanel");
+            sel.innerHTML="";
+            detectedWeeks.forEach((w,i)=>{ const o=document.createElement("option"); o.value=i; o.textContent=w.label; sel.appendChild(o); });
+            panel.classList.toggle("hidden", detectedWeeks.length <= 1);
+            sel.value=0;
+            applyWeekData(0);
+        }
 
-            // 把解析到的資料寫入全域狀態中
-            let parsedCount = 0;
-            for (let d = 1; d <= 7; d++) {
-                const times = dailyRawTimes[d];
-                if (times && times.length > 0) {
-                    parsedCount++;
-                    // 把時間排序以找出最早與最晚
-                    const sortedMins = times.map(t => timeToMins(t)).sort((a, b) => a - b);
-                    const earliestMins = sortedMins[0];
-                    const latestMins = sortedMins[sortedMins.length - 1];
+        function onWeekSelected() { applyWeekData(parseInt(document.getElementById("weekSelector").value)); }
 
-                    // 末場影片長度推估
-                    const finalEndMins = latestMins + defaultDurationMins;
-
-                    inspectorData[d].start = minsToTime(earliestMins);
-                    inspectorData[d].end = minsToTime(finalEndMins);
-                    inspectorData[d].dateLabel = dailyDates[d] !== "未指定" ? dailyDates[d] : "已對齊";
-                } else {
-                    // 如果沒抓到資料，回復預設值或是未排場
-                    inspectorData[d].start = "09:45";
-                    inspectorData[d].end = "23:30";
-                    inspectorData[d].dateLabel = "未排課";
-                }
-            }
-
-            if (parsedCount > 0) {
-                // 自動更新設定日 (以星期二的日期當作本次設定日/下次設定日參考)
-                if (dailyDates[2] !== "未指定") {
-                    document.getElementById("nextSettingDate").value = dailyDates[2];
-                }
-
-                renderInspectorRows();
-                showToast(`🎉 成功解析！已精準匯入 ${parsedCount} 天的官網場次資訊。`, "success");
-                
-                // 自動套用到右側表格
-                applyInspectorToFinalSchedule();
-            } else {
-                showToast("未能解析到任何包含時間與日期的文字，請確認是否完整選取官網時刻。", "error");
-            }
+        function applyWeekData(idx) {
+            const week = detectedWeeks[idx];
+            if (!week) return;
+            const defDur = parseInt(document.getElementById("defaultDuration").value) || 130;
+            for (let d=1;d<=7;d++) inspectorData[d] = { dateLabel:"⚠ 無資料", start:"--:--", end:"--:--" };
+            let cnt=0;
+            week.dates.forEach(dk => {
+                const info=parsedDateMap[dk], wd=info.weekday, times=info.times;
+                if (!times||times.length===0) return;
+                cnt++;
+                const mins=times.map(t=>timeToMins(t)).sort((a,b)=>a-b);
+                inspectorData[wd].start = minsToTime(mins[0]);
+                inspectorData[wd].end = minsToTime(mins[mins.length-1]+defDur);
+                inspectorData[wd].dateLabel = dk;
+            });
+            if (inspectorData[2].dateLabel!=="⚠ 無資料") document.getElementById("nextSettingDate").value=inspectorData[2].dateLabel;
+            renderInspectorRows();
+            applyInspectorToFinalSchedule();
+            showToast(`🎉 成功套用 ${cnt} 天場次資訊！`, "success");
         }
 
         // ==========================================
@@ -698,68 +698,202 @@
             reader.onload = function(e) {
                 try {
                     const data = new Uint8Array(e.target.result);
-                    const workbook = XLSX.read(data, {type: 'array', cellDates: true});
+                    const workbook = XLSX.read(data, {type: 'array', raw: true});
                     
-                    let dailyRawTimes = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] };
+                    let dailyStarts = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] };
+                    let dailyEnds = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] };
                     const defaultDurationMins = parseInt(document.getElementById("defaultDuration").value) || 130;
+                    
+                    const wdMapNames = {
+                        'Mon': 1, '一': 1,
+                        'Tue': 2, 'Tues': 2, '二': 2,
+                        'Wed': 3, '三': 3,
+                        'Thu': 4, 'Thurs': 4, '四': 4,
+                        'Fri': 5, '五': 5,
+                        'Sat': 6, '六': 6,
+                        'Sun': 7, '日': 7
+                    };
+
+                    let detectedDates = {};
 
                     workbook.SheetNames.forEach(sheetName => {
                         const sheet = workbook.Sheets[sheetName];
-                        const jsonData = XLSX.utils.sheet_to_json(sheet, {header: 1, raw: false});
+                        const jsonRaw = XLSX.utils.sheet_to_json(sheet, {header: 1, raw: true});
+                        const jsonFmt = XLSX.utils.sheet_to_json(sheet, {header: 1, raw: false});
                         
-                        // 1. 智慧尋找日期與星期對照關係
-                        let weekdayCols = {}; // colIdx -> weekday
-                        for (let r = 0; r < Math.min(jsonData.length, 25); r++) {
-                            const row = jsonData[r];
+                        let startDateObj = null;
+                        for (let r = 0; r < Math.min(jsonFmt.length, 15); r++) {
+                            const row = jsonFmt[r];
                             if (!row) continue;
-                            for (let c = 0; c < row.length; c++) {
-                                const val = String(row[c] || "").trim();
-                                if (val.includes("一") || val.includes("Mon")) weekdayCols[c] = 1;
-                                else if (val.includes("二") || val.includes("Tue")) weekdayCols[c] = 2;
-                                else if (val.includes("三") || val.includes("Wed")) weekdayCols[c] = 3;
-                                else if (val.includes("四") || val.includes("Thu")) weekdayCols[c] = 4;
-                                else if (val.includes("五") || val.includes("Fri")) weekdayCols[c] = 5;
-                                else if (val.includes("六") || val.includes("Sat")) weekdayCols[c] = 6;
-                                else if (val.includes("日") || val.includes("Sun")) weekdayCols[c] = 7;
+                            const rowStr = row.join(" ");
+                            const dateMatch = rowStr.match(/From\s+[A-Za-z]+\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+                            if (dateMatch) {
+                                const d = parseInt(dateMatch[1]), m = parseInt(dateMatch[2]), y = parseInt(dateMatch[3]);
+                                startDateObj = new Date(y, m - 1, d);
+                                break;
                             }
                         }
 
-                        // 2. 解析場次時間
-                        for (let r = 0; r < jsonData.length; r++) {
-                            const row = jsonData[r];
+                        let headerRowIdx = -1;
+                        for (let r = 0; r < Math.min(jsonFmt.length, 30); r++) {
+                            const row = jsonFmt[r];
                             if (!row) continue;
-                            for (let c = 0; c < row.length; c++) {
-                                const weekday = weekdayCols[c];
-                                if (!weekday) continue;
+                            if (row.some(v => wdMapNames[String(v || "").trim()])) {
+                                headerRowIdx = r;
+                                break;
+                            }
+                        }
 
-                                const val = String(row[c] || "").trim();
-                                const times = val.match(/\b\d{1,2}[:：]\d{2}\b/g);
-                                if (times) {
-                                    times.forEach(t => dailyRawTimes[weekday].push(t.replace('：', ':')));
+                        if (headerRowIdx === -1) return;
+
+                        const headerRow = jsonFmt[headerRowIdx];
+                        const wdHeaders = [];
+                        headerRow.forEach((val, c) => {
+                            const s = String(val || "").trim();
+                            if (wdMapNames[s]) {
+                                wdHeaders.push({ col: c, wd: wdMapNames[s] });
+                            }
+                        });
+
+                        wdHeaders.sort((a, b) => a.col - b.col);
+
+                        if (startDateObj) {
+                            wdHeaders.forEach((h, idx) => {
+                                const curD = new Date(startDateObj);
+                                curD.setDate(startDateObj.getDate() + idx);
+                                const mm = String(curD.getMonth() + 1).padStart(2, '0');
+                                const dd = String(curD.getDate()).padStart(2, '0');
+                                detectedDates[h.wd] = mm + "月" + dd + "日";
+                            });
+                        }
+
+                        const colToWd = {};
+                        for (let i = 0; i < wdHeaders.length; i++) {
+                            const cur = wdHeaders[i];
+                            const nextCol = (i + 1 < wdHeaders.length) ? wdHeaders[i + 1].col : 999;
+                            for (let c = cur.col; c < nextCol; c++) {
+                                colToWd[c] = cur.wd;
+                            }
+                        }
+
+                        for (let r = headerRowIdx + 1; r < jsonRaw.length; r++) {
+                            const rowRaw = jsonRaw[r];
+                            const rowFmt = jsonFmt[r];
+                            if (!rowRaw) continue;
+
+                            const rowFmtStr = (rowFmt || []).join(" ");
+                            if (rowFmtStr.includes("No Free Tickets") || rowFmtStr.includes("NOTE:") || rowFmtStr.includes("Vista Entertainment") || rowFmtStr.includes("CS037")) {
+                                break;
+                            }
+
+                            for (let c = 0; c < rowRaw.length; c++) {
+                                const wd = colToWd[c];
+                                if (!wd) continue;
+
+                                const rawVal = rowRaw[c];
+                                const fmtVal = rowFmt ? String(rowFmt[c] || "") : "";
+
+                                if (typeof rawVal === 'number' && rawVal > 0 && rawVal < 1) {
+                                    const totalMins = Math.round(rawVal * 24 * 60);
+                                    dailyStarts[wd].push(totalMins);
+                                    dailyEnds[wd].push(totalMins + defaultDurationMins);
+                                    continue;
+                                }
+
+                                // 格式 B: 純文字或格式化後的時間文字 (支援 22:45-01:47 區間格式)
+                                const valStr = String(rawVal || fmtVal).trim();
+                                if (!valStr) continue;
+
+                                const rangeMatch = valStr.match(/(\d{1,2}[:：]\d{2})\s*[-~～]\s*(\d{1,2}[:：]\d{2})/);
+                                if (rangeMatch) {
+                                    let sMins = timeToMins(rangeMatch[1].replace('：', ':'));
+                                    let eMins = timeToMins(rangeMatch[2].replace('：', ':'));
+                                    if (eMins < sMins) {
+                                        eMins += 24 * 60; // 跨日 (如 22:45 至 01:47 轉為 25:47)
+                                    }
+                                    dailyStarts[wd].push(sMins);
+                                    dailyEnds[wd].push(eMins);
+                                } else {
+                                    const singleMatches = valStr.match(/\b\d{1,2}[:：]\d{2}\b/g);
+                                    if (singleMatches) {
+                                        singleMatches.forEach(t => {
+                                            let sMins = timeToMins(t.replace('：', ':'));
+                                            dailyStarts[wd].push(sMins);
+                                            dailyEnds[wd].push(sMins + defaultDurationMins);
+                                        });
+                                    }
                                 }
                             }
                         }
                     });
 
-                    // 3. 填入微調清單
+                    // 4. 填入 inspectorData
                     let successCount = 0;
+                    let totalTimes = 0;
+                    let missingDays = [];
+
                     for (let d = 1; d <= 7; d++) {
-                        const list = dailyRawTimes[d];
-                        if (list && list.length > 0) {
+                        const sList = dailyStarts[d];
+                        const eList = dailyEnds[d];
+                        totalTimes += sList ? sList.length : 0;
+                        if (sList && sList.length > 0) {
                             successCount++;
-                            const mins = list.map(t => timeToMins(t)).sort((a,b) => a-b);
-                            inspectorData[d].start = minsToTime(mins[0]);
-                            inspectorData[d].end = minsToTime(mins[mins.length - 1] + defaultDurationMins);
-                            inspectorData[d].dateLabel = "Excel讀取";
+                            sList.sort((a, b) => a - b);
+                            eList.sort((a, b) => a - b);
+                            inspectorData[d].start = minsToTime(sList[0]);
+                            inspectorData[d].end = minsToTime(eList[eList.length - 1]);
+                            inspectorData[d].dateLabel = detectedDates[d] || "Excel讀取";
+                        } else {
+                            inspectorData[d] = { dateLabel: detectedDates[d] || "", start: "--:--", end: "--:--" };
+                            missingDays.push(d);
                         }
+                    }
+
+                    // 5. 檢視缺漏天數 (例如週一無資料)，若週二有資料則自動帶入週二放映時間並提示
+                    let autoFilledNames = [];
+                    const dayNames = ["一", "二", "三", "四", "五", "六", "日"];
+
+                    if (missingDays.length > 0 && inspectorData[2].start !== "--:--") {
+                        const tueStart = inspectorData[2].start;
+                        const tueEnd = inspectorData[2].end;
+
+                        missingDays.forEach(d => {
+                            inspectorData[d].start = tueStart;
+                            inspectorData[d].end = tueEnd;
+                            const labelStr = detectedDates[d] ? `${detectedDates[d]} (已帶入週二)` : `星期${dayNames[d-1]} (已帶入週二)`;
+                            inspectorData[d].dateLabel = labelStr;
+                            autoFilledNames.push(`<b>星期${dayNames[d-1]}${detectedDates[d] ? ' (' + detectedDates[d] + ')' : ''}</b>`);
+                        });
+                    } else if (missingDays.length > 0) {
+                        missingDays.forEach(d => {
+                            inspectorData[d].dateLabel = detectedDates[d] ? `${detectedDates[d]} (⚠ 無資料)` : "⚠ 無資料";
+                        });
+                    }
+
+                    if (detectedDates[2]) {
+                        document.getElementById("nextSettingDate").value = detectedDates[2];
                     }
 
                     renderInspectorRows();
                     applyInspectorToFinalSchedule();
-                    showToast(`📁 Excel 讀取成功！已匯入微調區。`, "success");
+
+                    if (autoFilledNames.length > 0) {
+                        showNoticeModal(
+                            "⚠️ 查無放映資料提醒",
+                            `檔案中 ${autoFilledNames.join("、")} 查無放映時間。<br><br>系統已自動為您帶入 <b>週二 (${inspectorData[2].start} ~ ${inspectorData[2].end})</b> 的放映時間供您安排！<br>請點選下方按鈕確認，或於中間審查區進行手動調整。`
+                        );
+                    } else {
+                        const hasAuditNotice = checkAndAuditOpeningTimes();
+                        if (!hasAuditNotice && successCount > 0) {
+                            showToast(`📁 Excel 讀取成功！共匯入 ${totalTimes} 個場次，成功比對 ${successCount} 天。`, "success");
+                        } else if (successCount === 0) {
+                            showToast(`❌ 未能從 Excel 中解析出任何場次時間，請確認檔案結構。`, "error");
+                        }
+                    }
 
                 } catch (err) {
-                    showToast("Excel 解析失敗，請確認檔案結構是否正確", "error");
+                    showToast("Excel 解析失敗：" + err.message, "error");
+                    console.error("Excel parse error:", err);
                 }
             };
             reader.readAsArrayBuffer(file);
@@ -776,12 +910,22 @@
             for (let d = 1; d <= 7; d++) {
                 const dayStr = dayNames[d-1];
                 const item = inspectorData[d];
-                const dateBadge = item.dateLabel !== "未指定" && item.dateLabel !== "未排課" 
-                    ? `<span class="bg-indigo-50 text-indigo-700 text-[10px] px-1 py-0.2 rounded font-mono font-bold">${item.dateLabel}</span>` 
-                    : `<span class="text-[10px] text-slate-400">未排</span>`;
+                const isAutoFilled = item.dateLabel.includes("帶入週二");
+                const isNoData = item.dateLabel.includes("無資料");
+
+                let dateBadge = `<span class="text-[10px] text-slate-400">未排</span>`;
+                if (item.dateLabel !== "未指定" && item.dateLabel !== "未排課") {
+                    if (isAutoFilled) {
+                        dateBadge = `<span class="bg-amber-100 text-amber-800 border border-amber-200/80 text-[10px] px-1.5 py-0.5 rounded font-mono font-bold inline-flex items-center gap-1">⚠️ ${item.dateLabel}</span>`;
+                    } else if (isNoData) {
+                        dateBadge = `<span class="bg-rose-100 text-rose-700 border border-rose-200/80 text-[10px] px-1.5 py-0.5 rounded font-mono font-bold">${item.dateLabel}</span>`;
+                    } else {
+                        dateBadge = `<span class="bg-indigo-50 text-indigo-700 text-[10px] px-1.5 py-0.5 rounded font-mono font-bold">${item.dateLabel}</span>`;
+                    }
+                }
 
                 const row = document.createElement("div");
-                row.className = "grid grid-cols-12 gap-2 items-center text-xs bg-slate-50 hover:bg-slate-100/80 p-2 rounded-xl transition-all border border-slate-200/50";
+                row.className = `grid grid-cols-12 gap-2 items-center text-xs p-2 rounded-xl transition-all border ${isAutoFilled ? 'bg-amber-50/60 border-amber-200/60' : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200/50'}`;
                 row.innerHTML = `
                     <div class="col-span-3 font-bold text-slate-700 flex flex-col justify-center items-start">
                         <div class="flex items-center gap-1">
@@ -814,83 +958,68 @@
             const acStartAdv = parseInt(document.getElementById("acStartAdvance").value) || 60;
             const chillStopAdv = parseInt(document.getElementById("chillStopAdvance").value) || 15;
             const roundingMode = document.getElementById("roundingMode").value;
-
-            // 同步右側下方關冰水顯示
             document.getElementById("label-chill-advance-min").innerText = chillStopAdv;
 
+            // 兩階段：先算，再寫 DOM，防止跨日覆蓋
+            const result = {};
+            for (let d = 1; d <= 7; d++) result[d] = { chill1s:"--:--", chill1e:"--:--", ac1s:"--:--", ac1e:"--:--", chill2e:"", ac2e:"", openChill:"--:--", openAc:"--:--", lastEnd:"--:--" };
+
             for (let d = 1; d <= 7; d++) {
-                // 直接從畫面 input 讀取，防止失去焦點事件未被捕捉的 Bug
-                const startInput = document.getElementById(`insp-start-${d}`);
-                const endInput = document.getElementById(`insp-end-${d}`);
-                
-                let rawStart = startInput ? startInput.value.trim() : inspectorData[d].start;
-                let rawEnd = endInput ? endInput.value.trim() : inspectorData[d].end;
+                const si = document.getElementById(`insp-start-${d}`);
+                const ei = document.getElementById(`insp-end-${d}`);
+                let rawStart = si ? si.value.trim() : inspectorData[d].start;
+                let rawEnd = ei ? ei.value.trim() : inspectorData[d].end;
+
+                // 跳過無資料的天
+                if (rawStart === "--:--" || rawEnd === "--:--") continue;
 
                 const startMins = timeToMins(rawStart);
                 const endMins = timeToMins(rawEnd);
+                const fStart = minsToTime(startMins);
+                const fEnd = minsToTime(endMins);
+                if (si) si.value = fStart;
+                if (ei) ei.value = fEnd;
+                inspectorData[d].start = fStart;
+                inspectorData[d].end = fEnd;
 
-                const formattedStart = minsToTime(startMins);
-                const formattedEnd = minsToTime(endMins);
+                // 開啟時間（含 5 分鐘對齊）
+                const openChillMins = alignTo5Minutes(startMins - chillStartAdv, "floor");
+                const openAcMins = alignTo5Minutes(startMins - acStartAdv, "floor");
+                result[d].openChill = minsToTime(openChillMins);
+                result[d].openAc = minsToTime(openAcMins);
+                result[d].chill1s = result[d].openChill;
+                result[d].ac1s = result[d].openAc;
+                result[d].lastEnd = fEnd;
 
-                // 更新暫存資料與畫面
-                if (startInput) startInput.value = formattedStart;
-                if (endInput) endInput.value = formattedEnd;
-                inspectorData[d].start = formattedStart;
-                inspectorData[d].end = formattedEnd;
-
-                // 開啟時間計算
-                const openChillMins = startMins - chillStartAdv;
-                const openAcMins = startMins - acStartAdv;
-
-                const openChillStr = minsToTime(openChillMins);
-                const openAcStr = minsToTime(openAcMins);
-
-                // 更新右側「對照數據」區
-                document.getElementById(`rt-open-chill-${d}`).innerText = openChillStr;
-                document.getElementById(`rt-open-ac-${d}`).innerText = openAcStr;
-
-                // 更新右側「時間表 1」的開啟時間
-                document.getElementById(`tb-chill1-start-${d}`).innerText = openChillStr;
-                document.getElementById(`tb-ac1-start-${d}`).innerText = openAcStr;
-
-                // 結束時間跨日判定
-                document.getElementById(`rt-last-end-${d}`).innerText = formattedEnd;
-                const isOverMidnight = endMins > 1440; // 超過午夜 24:00
-
-                if (isOverMidnight) {
-                    // 跨日拆分：本日「時間表 1」結束時間塞 24:00
-                    document.getElementById(`tb-chill1-end-${d}`).innerText = "24:00";
-                    document.getElementById(`tb-ac1-end-${d}`).innerText = "24:00";
-
-                    // 跨日溢出之分鐘數移到「時間表 2」
-                    const nextDay = (d % 7) + 1; 
-                    const overflowMins = endMins - 1440;
-
-                    // 空調不提早，直接對齊溢出結束時間
-                    const ac2EndStr = minsToTime(overflowMins);
-                    document.getElementById(`tb-ac2-end-${nextDay}`).innerText = ac2EndStr;
-
-                    // 冰水提早關，並做 5 分鐘整數化
-                    let chill2Mins = overflowMins - chillStopAdv;
-                    if (chill2Mins < 0) chill2Mins = 0;
-                    const roundedChill2Mins = alignTo5Minutes(chill2Mins, roundingMode);
-                    const chill2EndStr = minsToTime(roundedChill2Mins);
-                    document.getElementById(`tb-chill2-end-${nextDay}`).innerText = chill2EndStr;
-
-                } else {
-                    // 無跨日：
-                    document.getElementById(`tb-ac1-end-${d}`).innerText = formattedEnd;
-
-                    // 冰水提早關，並做 5 分鐘整數化
-                    let chill1Mins = endMins - chillStopAdv;
-                    const roundedChill1Mins = alignTo5Minutes(chill1Mins, roundingMode);
-                    document.getElementById(`tb-chill1-end-${d}`).innerText = minsToTime(roundedChill1Mins);
-
-                    // 隔日時間表 2 清空歸 0
+                const isOver = endMins > 1440;
+                if (isOver) {
+                    result[d].chill1e = "24:00";
+                    result[d].ac1e = "24:00";
                     const nextDay = (d % 7) + 1;
-                    document.getElementById(`tb-ac2-end-${nextDay}`).innerText = "0:00";
-                    document.getElementById(`tb-chill2-end-${nextDay}`).innerText = "0:00";
+                    const overflow = endMins - 1440;
+                    result[nextDay].ac2e = minsToTime(overflow);
+                    let c2 = overflow - chillStopAdv;
+                    if (c2 < 0) c2 = 0;
+                    result[nextDay].chill2e = minsToTime(alignTo5Minutes(c2, roundingMode));
+                } else {
+                    result[d].ac1e = fEnd;
+                    let c1 = endMins - chillStopAdv;
+                    result[d].chill1e = minsToTime(alignTo5Minutes(c1, roundingMode));
                 }
+            }
+
+            // 寫入 DOM
+            for (let d = 1; d <= 7; d++) {
+                const r = result[d];
+                document.getElementById(`rt-open-chill-${d}`).innerText = r.openChill;
+                document.getElementById(`rt-open-ac-${d}`).innerText = r.openAc;
+                document.getElementById(`rt-last-end-${d}`).innerText = r.lastEnd;
+                document.getElementById(`tb-chill1-start-${d}`).innerText = r.chill1s;
+                document.getElementById(`tb-chill1-end-${d}`).innerText = r.chill1e;
+                document.getElementById(`tb-ac1-start-${d}`).innerText = r.ac1s;
+                document.getElementById(`tb-ac1-end-${d}`).innerText = r.ac1e;
+                document.getElementById(`tb-chill2-end-${d}`).innerText = r.chill2e || "0:00";
+                document.getElementById(`tb-ac2-end-${d}`).innerText = r.ac2e || "0:00";
             }
 
             showToast("✨ 整週排程計算已完美更新並套用！", "success");
@@ -925,7 +1054,7 @@
             
             if (hour === 24 && min === 0) return "24:00";
             if (hour >= 24) hour = hour - 24;
-            return `${String(hour).padStart(1, '0')}:${String(min).padStart(2, '0')}`;
+            return `${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
         }
 
         function alignTo5Minutes(mins, mode) {
@@ -1022,6 +1151,173 @@
                 setTimeout(() => document.body.removeChild(toast), 300);
             }, 4000);
         }
+
+        function checkAndAuditOpeningTimes() {
+            let abnormalDays = [];
+            const dayNames = ["一", "二", "三", "四", "五", "六", "日"];
+
+            for (let d = 1; d <= 7; d++) {
+                const item = inspectorData[d];
+                if (item.start && item.start !== "--:--") {
+                    const startMins = timeToMins(item.start);
+                    const endMins = timeToMins(item.end);
+                    let reasons = [];
+
+                    // 1. 開場檢查 (首場 ≥ 12:00 中午)
+                    if (startMins >= 720) {
+                        reasons.push(`首場 ${item.start} (開場過晚)`);
+                    }
+                    // 2. 打烊檢查 (末場結束 < 22:00 晚間 10 點)
+                    if (endMins < 1320) {
+                        reasons.push(`打烊 ${item.end} (過早關閉)`);
+                    }
+
+                    if (reasons.length > 0) {
+                        abnormalDays.push({
+                            day: d,
+                            dayName: `星期${dayNames[d-1]}`,
+                            dateLabel: item.dateLabel,
+                            start: item.start,
+                            end: item.end,
+                            reasons: reasons.join(" ｜ ")
+                        });
+                    }
+                }
+            }
+
+            if (abnormalDays.length > 0) {
+                const abnormalListHtml = abnormalDays.map(item => 
+                    `<div class="flex items-center justify-between bg-amber-50 border border-amber-200/90 px-3 py-2 rounded-xl font-mono text-xs text-amber-900 shadow-sm">
+                        <span><b>${item.dayName}</b> (${item.dateLabel})</span>
+                        <span class="font-bold text-rose-600">${item.reasons}</span>
+                    </div>`
+                ).join("");
+
+                // 檢查週二 (d=2) 是否有正常時間可作為參考範本
+                const tueItem = inspectorData[2];
+                const hasValidTue = tueItem && tueItem.start !== "--:--" && timeToMins(tueItem.start) < 720 && timeToMins(tueItem.end) >= 1320;
+
+                const bodyHtml = `
+                    <p class="font-bold text-slate-700 mb-2">⚠️ 偵測到以下天數的「營業時間」不合乎影城常理（極可能為 Excel 匯出時場次尚未完整輸入）：</p>
+                    <div class="space-y-2 mb-3">${abnormalListHtml}</div>
+                    <p class="text-xs text-slate-500">建議您選擇適當的營業時間進行修正，系統將自動為您重新計算冰水與空調啟閉時間：</p>
+                `;
+
+                let actionsHtml = `
+                    <div class="flex flex-col gap-2 w-full mt-2">
+                `;
+
+                if (hasValidTue) {
+                    actionsHtml += `
+                        <button onclick="applyAbnormalFix('tuesday')" class="w-full px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-200 transition-all flex items-center justify-center gap-2">
+                            <span>⚡ 一鍵帶入週二完整營業時間 (${tueItem.start} ~ ${tueItem.end})</span>
+                        </button>
+                    `;
+                }
+
+                actionsHtml += `
+                        <button onclick="applyAbnormalFix('standard')" class="w-full px-4 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white rounded-xl text-xs font-bold shadow-lg shadow-amber-200 transition-all flex items-center justify-center gap-2">
+                            <span>⚡ 套用平日標準營業時間 (09:45 ~ 23:30)</span>
+                        </button>
+                        <button onclick="closeNoticeModal()" class="w-full px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-bold transition-all text-center">
+                            保持現狀 (於審查區手動微調)
+                        </button>
+                    </div>
+                `;
+
+                showNoticeModal("🚨 影城營業時間邏輯異常", bodyHtml, actionsHtml);
+                return true;
+            }
+            return false;
+        }
+
+        function applyAbnormalFix(mode) {
+            let fixedCount = 0;
+            const tueItem = inspectorData[2];
+
+            for (let d = 1; d <= 7; d++) {
+                const item = inspectorData[d];
+                if (item.start && item.start !== "--:--") {
+                    const startMins = timeToMins(item.start);
+                    const endMins = timeToMins(item.end);
+
+                    if (startMins >= 720 || endMins < 1320) {
+                        if (mode === 'tuesday' && tueItem && tueItem.start !== "--:--") {
+                            item.start = tueItem.start;
+                            item.end = tueItem.end;
+                            item.dateLabel = item.dateLabel.includes("已帶入週二") ? item.dateLabel : `${item.dateLabel} (帶入週二)`;
+                        } else {
+                            item.start = "09:45";
+                            item.end = "23:30";
+                            item.dateLabel = item.dateLabel.includes("標準時間") ? item.dateLabel : `${item.dateLabel} (標準時間)`;
+                        }
+                        fixedCount++;
+                    }
+                }
+            }
+
+            closeNoticeModal();
+            renderInspectorRows();
+            applyInspectorToFinalSchedule();
+            const modeText = mode === 'tuesday' ? `週二時間 (${tueItem.start} ~ ${tueItem.end})` : `標準時間 (09:45 ~ 23:30)`;
+            showToast(`✨ 已成功將 ${fixedCount} 天的異常營業時間修正為 ${modeText}！`, "success");
+        }
+
+        function showNoticeModal(title, bodyHtml, actionsHtml = null) {
+            document.getElementById("noticeModalTitle").innerText = title;
+            document.getElementById("noticeModalBody").innerHTML = bodyHtml;
+            const actionsContainer = document.getElementById("noticeModalActions");
+            if (actionsHtml) {
+                actionsContainer.innerHTML = actionsHtml;
+            } else {
+                actionsContainer.innerHTML = `
+                    <button onclick="closeNoticeModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2.5 rounded-xl shadow-lg shadow-indigo-200 transition-all text-xs flex items-center gap-2">
+                        <span>好的，我了解並進行安排</span>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    </button>
+                `;
+            }
+            const modal = document.getElementById("noticeModal");
+            const card = document.getElementById("noticeModalCard");
+            modal.classList.remove("hidden");
+            setTimeout(() => {
+                modal.classList.remove("opacity-0");
+                card.classList.remove("scale-95");
+                card.classList.add("scale-100");
+            }, 10);
+        }
+
+        function closeNoticeModal() {
+            const modal = document.getElementById("noticeModal");
+            const card = document.getElementById("noticeModalCard");
+            modal.classList.add("opacity-0");
+            card.classList.remove("scale-100");
+            card.classList.add("scale-95");
+            setTimeout(() => {
+                modal.classList.add("hidden");
+            }, 300);
+        }
     </script>
+
+    <!-- 全域提醒彈窗 Modal -->
+    <div id="noticeModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 hidden opacity-0 transition-opacity duration-300">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-100 max-w-md w-full p-6 m-4 transform scale-95 transition-transform duration-300" id="noticeModalCard">
+            <div class="flex items-center gap-3 text-amber-600 mb-3">
+                <div class="w-10 h-10 bg-amber-100 rounded-full flex items-center justify-center shrink-0">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                </div>
+                <h3 id="noticeModalTitle" class="text-lg font-bold text-slate-800">查無資料提醒</h3>
+            </div>
+            <div id="noticeModalBody" class="text-sm text-slate-600 space-y-2 leading-relaxed">
+                <!-- 內容 -->
+            </div>
+            <div id="noticeModalActions" class="mt-6 flex justify-end">
+                <button onclick="closeNoticeModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2.5 rounded-xl shadow-lg shadow-indigo-200 transition-all text-xs flex items-center gap-2">
+                    <span>好的，我了解並進行安排</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
 </body>
 </html>
